@@ -70,7 +70,7 @@ static const GameDef g_game = {
 #elif defined(GAME_DKC)
 static const GameDef g_game = {
     "DONKEY KONG COUNTRY", NULL, "DONKEY KONG COUNTRY", "Donkey Kong Country Recomp",
-    "DonkeyKongCountrySNESRecomp.exe", "mpolizel/DK1SNESRecomp", "0.2.3", 0xc946dca0u,
+    "DonkeyKongCountrySNESRecomp.exe", "mpolizel/DK1SNESRecomp", "0.2.4", 0xc946dca0u,
     2, NULL, NULL, "saves/save.srm",
     NULL, NULL, NULL, NULL, 0, NULL, NULL,
     {200, 120, 40}, {104, 56, 16}, {96, 80, 40},
