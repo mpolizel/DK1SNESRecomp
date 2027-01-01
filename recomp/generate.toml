@@ -1,0 +1,12 @@
+# Generation recipe (snesrecomp/tools/generation_recipe.py): every way of
+# generating src/gen runs these. The first refuses a ROM this project does not
+# support; the second records which revision the code was generated from.
+schema = 1
+
+[[prepare]]
+script = "tools/dkc_revision.py"
+args = ["{rom}"]
+
+[[postprocess]]
+script = "tools/dkc_revision.py"
+args = ["{rom}", "--out", "{out_dir}"]

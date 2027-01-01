@@ -3,6 +3,10 @@
 Analysis input for Donkey Kong Country. `tools/regen.sh` reads this directory and
 writes `src/gen/`.
 
+USA 1.0, 1.1 and 1.2 share these files, but code sits at different addresses in
+each. An address added to `symbols.toml` must be checked in all three
+(`src/dkc_revisions.h`). `generate.toml` refuses other ROMs and records the one used.
+
 | File | Owner | Notes |
 |---|---|---|
 | `bank*.cfg` | you, plus generated blocks | Per-bank analysis directives |

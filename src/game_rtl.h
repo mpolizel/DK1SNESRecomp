@@ -8,6 +8,9 @@ void GameRunOneFrame(void);
 void GameDrawPpuFrame(void);
 void GameSessionReset(void);
 
-extern const RtlGameInfo kGameInfo;
+/* Points save states at this build's revision; call before the host starts. */
+void GameSelectSaveNames(void);
+
+extern RtlGameInfo kGameInfo;
 
 #endif /* GAME_RTL_H */

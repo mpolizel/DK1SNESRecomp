@@ -31,6 +31,14 @@
 #include "host_main.h"
 #include "game_rtl.h"
 #include "snesrecomp_rom_identity.h"  /* generated from rom_identity.txt */
+#include "dkc_revisions.h"
+#include "rom_identity.h"
+#ifndef SNESRECOMP_SETUP_HOST
+#if !__has_include("dkc_built_revision.h")
+#error "src/gen does not say which ROM it came from: run tools/regen.sh again"
+#endif
+#include "dkc_built_revision.h"  /* written with src/gen */
+#endif
 
 #ifndef __ANDROID__
 #define SDL_MAIN_HANDLED 1
@@ -247,13 +255,24 @@ static void DkcAfterConfig(void)
 static void DkcRomLoaded(const uint8_t *rom, size_t size) { (void)rom; (void)size; DkcAchStart(); }
 static void DkcAfterFrame(const SnesDesktopHostFrameStats *stats) { (void)stats; DkcAchFrame(); }
 
-static const SnesDesktopHostGame kGameHost = {
+/* Every supported dump, so a refused ROM is named and the setup program's
+ * launcher accepts all of them. */
+#define DKC_CATALOG_ROW(i, ver, prefix, label, crc, sha1, sha256) \
+    { label, sha256, sha1, crc, NULL },
+static const SnesRomRevision kRevisions[] = { DKC_REVISIONS(DKC_CATALOG_ROW) };
+
+#ifdef SNESRECOMP_SETUP_HOST
+#define DKC_SHA1_ROW(i, ver, prefix, label, crc, sha1, sha256) sha1,
+static const char *const kSha1s[] = { DKC_REVISIONS(DKC_SHA1_ROW) };
+#endif
+
+static SnesDesktopHostGame kGameHost = {
     .display_name        = "Donkey Kong Country",
     .window_title        = "Donkey Kong Country",
     .region              = SNESRECOMP_ROM_REGION,
     .rom_file            = SNESRECOMP_ROM_FILE,
-    .expected_sha256_hex = SNESRECOMP_ROM_EXPECTED_SHA256,
-    .expected_crc32_hex  = SNESRECOMP_ROM_EXPECTED_CRC32,
+    .rom_revisions       = kRevisions,
+    .num_rom_revisions   = DKC_NUM_REVISIONS,
     .game_id             = SNESRECOMP_ROM_GAME_ID,
     .build_version       = SNES_GAME_VERSION,
     .game_info           = &kGameInfo,
@@ -283,6 +302,48 @@ __declspec(dllexport) unsigned long NvOptimusEnablement = 1;
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 #endif
 
+/* Which ROM this program accepts. A built game: the one its code came from.
+ * The setup program: any supported one, since generating is what picks. */
+static void DkcSelectRom(void)
+{
+#ifdef SNESRECOMP_SETUP_HOST
+    kGameHost.known_sha1_hex = kSha1s;
+    kGameHost.num_known_sha1 = DKC_NUM_REVISIONS;
+#else
+    static const char *const kHelp[] = {
+#define DKC_HELP_ROW(i, ver, prefix, label, crc, sha1, sha256) \
+        "This copy of the game was built from version " ver ". To play another " \
+        "version, build it again from that ROM.",
+        DKC_REVISIONS(DKC_HELP_ROW)
+    };
+    const SnesRomRevision *built = &kRevisions[DKC_BUILT_REVISION];
+    kGameHost.expected_sha256_hex = built->sha256_hex;
+    kGameHost.expected_crc32_hex  = built->crc32_hex;
+    kGameHost.rom_help            = kHelp[DKC_BUILT_REVISION];
+#endif
+    GameSelectSaveNames();
+}
+
+/* --prepare with some other file: say so with the exit code RecompLauncher
+ * reads as "wrong ROM" (3), not as a failed build. */
+static int DkcPrepareWrongRom(int argc, char **argv)
+{
+    const char *rom = NULL;
+    int prepare = 0;
+    for (int i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "--prepare") == 0) prepare = 1;
+        else if (strcmp(argv[i], "--rom") == 0 && i + 1 < argc) rom = argv[++i];
+    }
+    if (!prepare || !rom) return 0;
+    SnesRomFacts facts;
+    snes_rom_identity_check_file(rom, kRevisions, DKC_NUM_REVISIONS, kRevisions[0].sha256_hex,
+                                 NULL, NULL, &facts, NULL, 0);
+    if (facts.revision >= 0 || !facts.sha256_hex[0]) return 0;   /* unreadable: the setup says why */
+    fprintf(stderr, "prepare: ROM verification failed: not Donkey Kong Country (USA) "
+                    "1.0, 1.1 or 1.2\n");
+    return 1;
+}
+
 #ifndef __ANDROID__
 #undef main   /* desktop: keep plain main() even if SDL_main.h remapped it */
 #endif
@@ -297,5 +358,7 @@ int main(int argc, char **argv)
 #if defined(_WIN32) || defined(DKC_LINUX)
     if (DkcOpenMenu(argc, argv)) return 0;
 #endif
+    if (DkcPrepareWrongRom(argc, argv)) return 3;
+    DkcSelectRom();
     return snesrecomp_desktop_main(&kGameHost, argc, argv);
 }

@@ -68,6 +68,16 @@ snesrecomp_rom_identity(DonkeyKongCountrySNESRecomp ${CMAKE_SOURCE_DIR}/rom_iden
 # still a hard error (the framework owns the message).
 snesrecomp_target_generated_code(DonkeyKongCountrySNESRecomp ${CMAKE_SOURCE_DIR}/src/gen)
 
+# The revision the game was built from (tools/dkc_revision.py), beside the
+# executable for the menu. A new revision recompiles main.c, so this runs.
+if(NOT SNESRECOMP_SETUP_HOST)
+    add_custom_command(TARGET DonkeyKongCountrySNESRecomp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_SOURCE_DIR}/src/gen/rom_revision.txt"
+            "$<TARGET_FILE_DIR:DonkeyKongCountrySNESRecomp>/rom_revision.txt"
+        VERBATIM)
+endif()
+
 # The mod catalog. This names WHERE the packages are; the framework owns the
 # layout they are staged into beside the executable, and stages them on every
 # build OF THE EXECUTABLE -- including the launcher's own Generate & rebuild on
@@ -91,6 +101,7 @@ target_include_directories(DonkeyKongCountrySNESRecomp PRIVATE
     # the framework host supplies (snesrecomp_target_desktop_host below).
     ${SNESRECOMP_ROOT}/runner/src/desktop
     ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/gen
     ${CMAKE_SOURCE_DIR}/recomp
 )
 target_link_libraries(DonkeyKongCountrySNESRecomp PRIVATE ${SNESRECOMP_RUNNER_LIBRARIES})

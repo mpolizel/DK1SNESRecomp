@@ -18,4 +18,24 @@ name = "I_NMI"
 addr = "a968"
 bank = 0
 emit = false
-note = "Native NMI vector ($FFEA)"
+note = "Native NMI vector ($FFEA), USA 1.0"
+
+# The NMI handler moved in each revision and must stay interpreted in all of
+# them. Forcing the other two addresses as well changes no generated code (only
+# the build digest), so one map serves all three ROMs.
+#
+# Before adding a routine here, find its address in each revision: code moved,
+# and an entry with emit = true that is right for 1.0 is wrong for the others.
+[[func]]
+name = "I_NMI_v11"
+addr = "a95f"
+bank = 0
+emit = false
+note = "Native NMI vector, USA 1.1"
+
+[[func]]
+name = "I_NMI_v12"
+addr = "a976"
+bank = 0
+emit = false
+note = "Native NMI vector, USA 1.2"

@@ -5,12 +5,22 @@
   "repo": "mpolizel/DK1SNESRecomp",
   "game": {
     "kind": "iso",
-    "label": "Your ROM of Donkey Kong Country for the Super NES, USA release (.sfc or .smc, not zipped). The first start recompiles the game from it, which takes a few minutes.",
+    "label": "Your ROM of Donkey Kong Country for the Super NES, USA release 1.0, 1.1 or 1.2 (.sfc or .smc, not zipped). The first start recompiles the game from it, which takes a few minutes.",
     "dumps": [
       {
         "name": "USA",
         "size": 4194304,
         "crc32": "c946dca0"
+      },
+      {
+        "name": "USA (Rev 1)",
+        "size": 4194304,
+        "crc32": "3eaa5697"
+      },
+      {
+        "name": "USA (Rev 2)",
+        "size": 4194304,
+        "crc32": "762af827"
       }
     ]
   },
@@ -345,7 +355,7 @@
   },
   "exit_codes": {
     "1": "The game couldn't use your ROM. Pick your copy again on the game's page.",
-    "3": "This ROM isn't the USA release of Donkey Kong Country (CRC32 c946dca0). Pick that copy on the game's page.",
+    "3": "This ROM isn't Donkey Kong Country (USA) 1.0, 1.1 or 1.2. Pick that copy on the game's page.",
     "4": "The build tools couldn't be set up. Check your internet connection and set the game up again.",
     "5": "Building the game failed. Its log is build/snesrecomp_rebuild.log in the game's folder."
   },

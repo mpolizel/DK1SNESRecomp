@@ -1,0 +1,17 @@
+--- a/runner/src/desktop/host_main.c
++++ b/runner/src/desktop/host_main.c
+@@ -2828,8 +2828,13 @@
+   bool backup, backup_done, sram_ok, state_ok;
+ } g_keep;
+ 
++/* Named like the numbered states: a title that gives its slots another prefix
++ * (one per ROM revision) gets its own autosave too, because a state holds the
++ * CPU's place in one program. */
+ static void KeepAutosavePath(char *buf, size_t size) {
+-  snprintf(buf, size, "%s/autosave.sav", RtlSaveRoot());
++  const char *prefix = g_rtl_game_info ? g_rtl_game_info->save_name_prefix : NULL;
++  if (!prefix || !strcmp(prefix, "save")) prefix = "";
++  snprintf(buf, size, "%s/%sautosave.sav", RtlSaveRoot(), prefix);
+ }
+ 
+ /* Write beside the file, flush, then swap it in: a kill at any point leaves

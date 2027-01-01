@@ -36,5 +36,5 @@
       "format": "RecompLauncher"
     }
   ],
-  "notes": "Setup pack: no ROM or game data is included. The player supplies their own USA ROM and the game is built on their PC, by itself or from RecompLauncher. Saves and save states carry over between updates."
+  "notes": "Setup pack: no ROM or game data is included. The player supplies their own USA ROM (1.0, 1.1 or 1.2) and the game is built on their PC, by itself or from RecompLauncher. Saves and save states carry over between updates."
 }

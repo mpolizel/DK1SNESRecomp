@@ -52,6 +52,8 @@ fi
 # is one edit. stage_setup_host.sh already needs python3, so this does too.
 IDENTITY_TOOL="snesrecomp/tools/rom_identity.py"
 ROM_FILE="$(python3 "$IDENTITY_TOOL" rom_identity.txt --get rom_file)"
+# The digests below are 1.0's; the setup takes 1.1 and 1.2 too.
+ROM_HINT="$ROM_FILE, USA 1.0, 1.1 or 1.2; 1.0 shown"
 ROM_SHA256="$(python3 "$IDENTITY_TOOL" rom_identity.txt --get expected_sha256)"
 ROM_CRC32="$(python3 "$IDENTITY_TOOL" rom_identity.txt --get expected_crc32)"
 
@@ -72,7 +74,7 @@ exec bash "$IMPL" \
   --exe-name DonkeyKongCountrySNESRecomp \
   --zip-prefix donkeykongcountry \
   --display-name "Donkey Kong Country" \
-  --rom-hint "$ROM_FILE" \
+  --rom-hint "$ROM_HINT" \
   --rom-sha256 "$ROM_SHA256" \
   --rom-crc32 "$ROM_CRC32" \
   "${EXTRA[@]+"${EXTRA[@]}"}"

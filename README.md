@@ -37,8 +37,8 @@ On first run:
 
 1. Unzip anywhere and start `DonkeyKongCountrySNESRecomp.exe`: the
    menu opens.
-2. **CHOOSE ROM FILE**: pick your own `Donkey Kong Country (USA).sfc` — USA v1.0, CRC32
-   `c946dca0`.
+2. **CHOOSE ROM FILE**: pick your own Donkey Kong Country (USA) ROM: 1.0, 1.1 or
+   1.2 (see [ROM identity](#rom-identity)).
 3. **BUILD THE GAME**. It downloads the portable build tools (one time per
    machine) and builds the game into `build/`, which takes a few minutes.
 4. **START GAME**. Start the same program to play again.
@@ -207,6 +207,7 @@ git -C snesrecomp apply ../patches/snesrecomp-zzzzz-gpu-warm-up.patch
 git -C snesrecomp apply ../patches/snesrecomp-zzzzz-wine-toolchain-fetch.patch
 git -C snesrecomp apply ../patches/snesrecomp-zzzzzz-linux-setup.patch
 git -C snesrecomp apply ../patches/snesrecomp-zzzzzz-save-during-play.patch
+git -C snesrecomp apply ../patches/snesrecomp-zzzzzzz-autosave-per-version.patch
 git -C recomp-ui apply ../patches/recomp-ui-host-toggle.patch
 git -C recomp-ui apply ../patches/recomp-ui-x-host-extras.patch
 ```
@@ -283,6 +284,9 @@ session. With Autosave on, a state goes to `saves/autosave.sav` along with it
 and once a minute, and the next start resumes it after such a session. When
 `save.srm` is newer than both, the game starts normally, so an old state no
 longer undoes it.
+
+`snesrecomp-zzzzzzz-autosave-per-version.patch` gives each ROM version its own
+Autosave state, as the numbered states have: 1.0 keeps `autosave.sav`.
 
 `snesrecomp-zzzzz-wine-toolchain-fetch.patch` lets the setup get the build
 tools without `curl.exe` and `tar.exe`, which Windows 10 and 11 include and a
@@ -401,33 +405,37 @@ source, shared by all the ports, needs its types to compile.
 
 ## ROM identity
 
-| | |
-|---|---|
-| File | `Donkey Kong Country (USA).sfc` |
-| Publisher | — |
-| Developer | — |
-| Year | — |
-| Mapping | hirom |
-| Region | USA (North America) |
-| Coprocessor | none |
-| CRC32 | `c946dca0` |
-| SHA-256 | `fa8cacf5bbfc39ee6bbaa557adf89133d60d42f6cf9e1db30d5a36a469f74d15` |
+All three USA revisions are supported.
 
-`tools/regen.sh` refuses to run against anything else, so a mismatched
-revision fails immediately instead of producing subtly wrong output.
+| Version | No-Intro name | CRC32 | SHA-256 |
+|---|---|---|---|
+| 1.0 | Donkey Kong Country (USA) | `c946dca0` | `fa8cacf5bbfc39ee6bbaa557adf89133d60d42f6cf9e1db30d5a36a469f74d15` |
+| 1.1 | Donkey Kong Country (USA) (Rev 1) | `3eaa5697` | `df2644d435330192a13768cc1f79c5aa3084a64217a5250c6dd4ffdbe2175be4` |
+| 1.2 | Donkey Kong Country (USA) (Rev 2) | `762af827` | `628147468c3539283197f58f03b94df49758a332831857481ea9cc31645f0527` |
+
+HiROM, 4 MiB, 2 KiB battery save. A 512-byte copier header is ignored.
+
+A build plays the revision it was generated from. To change, pick the other ROM
+in the menu (OPTIONS > SYSTEM > GAME ROM) and build again. The in-game (battery)
+save and settings are shared. Save states are kept per revision, because a state
+holds the CPU's place in that revision's code; the states of one are not listed
+in another.
+
+The list is `src/dkc_revisions.h`.
 
 ## Build
 
 ```sh
 git submodule update --init --recursive
-bash tools/regen.sh --rom /path/to/Donkey Kong Country (USA).sfc
+bash tools/regen.sh --rom "/path/to/Donkey Kong Country (USA).sfc"   # or Rev 1 / Rev 2
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ```
 
 The ROM does not have to live in the repository — keeping it on your own
 drive is the better habit, and `SNESRECOMP_ROM` sets the path once for a
-shell. Without either, `tools/regen.sh` finds `Donkey Kong Country (USA).sfc` at the repo root,
+shell. Without either, `tools/regen.sh` finds `Donkey Kong Country (USA).sfc` (or its
+`(Rev 1)` / `(Rev 2)` name) at the repo root,
 then the path the setup wizard recorded in `rom.cfg`; `.gitignore` blocks
 both from ever being committed.
 
@@ -447,7 +455,7 @@ choice is cached in `rom.cfg` beside the executable, so the next launch opens
 on it and "Skip launcher on boot" makes it immediate. If the launcher is not
 built in (`--no-recomp-ui`), the host falls back to a native file picker.
 
-Either way the ROM is checked against the digests above before anything boots
+Either way the ROM is checked against the revision the program was built from
 — a dump that could not have produced this build is refused at the door rather
 than mis-executing ten frames in.
 

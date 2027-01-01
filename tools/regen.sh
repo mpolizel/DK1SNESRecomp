@@ -2,9 +2,8 @@
 # Regenerate src/gen/*.c for Donkey Kong Country from a verified ROM.
 #
 # Generated C is derived from copyrighted ROM data and is never committed;
-# every developer regenerates from their own copy. The ROM digests come from
-# rom_identity.txt, which the build and the release workflow read too, so
-# there is one place to change when a revision changes.
+# every developer regenerates from their own copy. USA 1.0, 1.1 and 1.2 are
+# accepted (src/dkc_revisions.h); the build then plays the one given here.
 #
 # Flags:
 #   --rom <path>  ROM to generate from. Defaults to SNESRECOMP_ROM, a known
@@ -12,8 +11,8 @@
 #                 the setup wizard writes). The ROM does not have to live in
 #                 the repo — keeping it on your own drive is the better
 #                 habit, and SNESRECOMP_ROM sets it once for a shell.
-#   --no-verify   skip the ROM digest check (for a revision this project has
-#                 not been pinned to yet — expect the generated C to differ)
+#   --no-verify   build an unlisted ROM as if it were 1.0 (expect it to
+#                 misbehave)
 #   --cfg-roots   seed analysis from every func declaration in recomp/*.cfg
 #   -h|--help     this message
 set -euo pipefail
@@ -57,16 +56,12 @@ if [ -z "$PYTHON" ]; then
   exit 1
 fi
 
-# The framework parses rom_identity.txt (the same parser CI uses), so this
-# script carries no copy of a digest to forget on a revision bump.
-IDENTITY="$SNESRECOMP_ROOT/tools/rom_identity.py"
-EXPECTED_CRC32="${SNESRECOMP_EXPECTED_CRC32:-$("$PYTHON" "$IDENTITY" "$ROOT/rom_identity.txt" --get expected_crc32)}"
-EXPECTED_SHA256="${SNESRECOMP_EXPECTED_SHA256:-$("$PYTHON" "$IDENTITY" "$ROOT/rom_identity.txt" --get expected_sha256)}"
-
 # The framework owns the search: --rom, then SNESRECOMP_ROM, then a known
 # name at the root, then rom.cfg (the path the setup wizard recorded).
 RESOLVE=(resolve-rom --project-root "$ROOT"
-         --name "Donkey Kong Country (USA).sfc" --name "donkeykongcountry.sfc" --name "donkeykongcountry.smc")
+         --name "Donkey Kong Country (USA).sfc"
+         --name "Donkey Kong Country (USA) (Rev 1).sfc"
+         --name "Donkey Kong Country (USA) (Rev 2).sfc" --name "donkeykongcountry.sfc" --name "donkeykongcountry.smc")
 if [ -n "$ROM" ]; then RESOLVE+=(--rom "$ROM"); fi
 if ! ROM=$("$PYTHON" "$CLI" "${RESOLVE[@]}"); then
   echo "regen.sh: pass --rom /path/to/Donkey Kong Country (USA).sfc, set SNESRECOMP_ROM, put it" >&2
@@ -76,19 +71,18 @@ if ! ROM=$("$PYTHON" "$CLI" "${RESOLVE[@]}"); then
 fi
 ROM=${ROM%$'\r'}  # Windows Python ends lines with CRLF
 
-VERIFY_ARGS=()
 if [ "$VERIFY" -eq 1 ]; then
-  VERIFY_ARGS=(--expected-crc32 "$EXPECTED_CRC32" --expected-sha256 "$EXPECTED_SHA256")
   echo "== Verifying $ROM =="
-  "$PYTHON" "$CLI" verify-rom --rom "$ROM" "${VERIFY_ARGS[@]}"
+  VERSION=$("$PYTHON" tools/dkc_revision.py "$ROM")
+  echo "Donkey Kong Country (USA) ${VERSION%$'\r'}"
 else
   echo "== Skipping ROM verification (--no-verify) =="
+  export SNESRECOMP_ALLOW_UNVERIFIED_ROM=1
 fi
 
 GEN_ARGS=(--rom "$ROM" --cfg-dir recomp --out-dir src/gen
           --funcs-h recomp/funcs.h --project-root "$ROOT")
 if [ "$CFG_ROOTS" -eq 1 ]; then GEN_ARGS+=(--cfg-roots); fi
-if [ "$VERIFY" -eq 1 ]; then GEN_ARGS+=("${VERIFY_ARGS[@]}"); fi
 
 echo "== Generating src/gen =="
 "$PYTHON" "$CLI" generate "${GEN_ARGS[@]}"

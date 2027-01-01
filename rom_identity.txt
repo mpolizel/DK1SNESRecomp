@@ -5,6 +5,9 @@
 #   - tools/regen.sh
 #   - .github/workflows/release.yml
 #
+# The digests here are USA 1.0's. Every supported revision (1.0, 1.1, 1.2) is
+# listed in src/dkc_revisions.h, which is what ROMs are checked against.
+#
 # Format is `key = value`, one per line; `#` starts a comment. Values may be
 # quoted. Leaving a digest empty means the build cannot verify a ROM it is
 # handed — it will say so rather than accept it.

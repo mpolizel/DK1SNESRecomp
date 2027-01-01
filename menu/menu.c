@@ -1103,6 +1103,36 @@ static char s_game_id[96], s_rom_sha[96];
 static char s_rom_arg[1200];   /* --rom from RecompLauncher: the ROM it keeps for this game */
 static int s_rom_ok;
 static uint32_t s_rom_expect;
+#ifdef GAME_DKC
+/* Three dumps, and a build plays the one it was made from (dkc_revisions.h). */
+#include "dkc_revisions.h"
+static const struct { const char *ver, *sha256; } kRevs[] = {
+#define DKC_REVISION_ROW(i, ver, prefix, label, crc, sha1, sha256) { ver, sha256 },
+    DKC_REVISIONS(DKC_REVISION_ROW)
+};
+#define DKC_CRC_ROW(i, ver, prefix, label, crc, sha1, sha256) crc,
+static const char *const kRevCrcs[] = { DKC_REVISIONS(DKC_CRC_ROW) };
+static int s_rom_rev;          /* the revision of s_rom, when s_rom_ok */
+static bool s_other_rev;       /* setup again: s_rom is not what the game was built from */
+
+/* The revision the game in s_gamedir was built from, or -1 when there is none.
+ * A build without rom_revision.txt predates 1.1 and 1.2: it is 1.0. */
+static int BuiltRev(void)
+{
+    char p[1300];
+    snprintf(p, sizeof p, "%s%s", s_gamedir, g_game.exe);
+    if (!Exists(p)) return -1;
+    snprintf(p, sizeof p, "%srom_revision.txt", s_gamedir);
+    size_t n = 0;
+    char *t = (char *)SDL_LoadFile(p, &n);
+    int rev = 0;
+    for (int i = 0; t && i < DKC_NUM_REVISIONS; ++i)
+        if (!strncmp(t, kRevs[i].ver, strlen(kRevs[i].ver))) rev = i;
+    SDL_free(t);
+    return rev;
+}
+static bool NeedsOtherBuild(void) { int b = BuiltRev(); return s_rom_ok && b >= 0 && b != s_rom_rev; }
+#endif
 static SDL_Mutex *s_prep_mx;
 static float s_prep_frac;
 static char s_prep_step[128];
@@ -1145,9 +1175,17 @@ static void RomPicked(const char *path)
     size_t off = (n % 1024 == 512) ? 512 : 0;   /* copier header */
     uint32_t crc = crc32_compute(d + off, n - off);
     SDL_free(d);
+#ifdef GAME_DKC
+    s_rom_ok = 0;
+    for (int i = 0; i < DKC_NUM_REVISIONS; ++i)
+        if (crc == (uint32_t)strtoul(kRevCrcs[i], NULL, 16)) { s_rom_ok = 1; s_rom_rev = i; }
+    if (s_rom_ok) snprintf(s_rom_msg, sizeof s_rom_msg, "RECOGNIZED: %s (USA %s)", g_game.name, kRevs[s_rom_rev].ver);
+    else snprintf(s_rom_msg, sizeof s_rom_msg, "NOT USA 1.0, 1.1 OR 1.2 (CRC32 %08X)", crc);
+#else
     s_rom_ok = !s_rom_expect || crc == s_rom_expect;
     if (s_rom_ok) snprintf(s_rom_msg, sizeof s_rom_msg, "RECOGNIZED: %s (USA)", g_game.name);
     else snprintf(s_rom_msg, sizeof s_rom_msg, "NOT THE USA ROM (CRC32 %08X, NEEDS %08X)", crc, s_rom_expect);
+#endif
 }
 
 static void PrepLine(char *line)
@@ -1674,7 +1712,16 @@ static void ActSetup(int a)
 {
     int st = SDL_GetAtomicInt(&s_prep_state);
     if (st == 1) return;                               /* building: wait */
-    if (st == 2) { if (a == kOk || a == kPlay) { s_screen = kScrTitle; SND_OK(); } return; }
+    if (st == 2) {
+        if (a == kOk || a == kPlay) {
+            s_screen = kScrTitle;
+            SND_OK();
+#ifdef GAME_DKC
+            s_other_rev = false;
+#endif
+        }
+        return;
+    }
     if (st == 3 && a == kPlay) {                       /* the classic wizard can take the build tools from a zip */
         SetEnv("SNESRECOMP_CLASSIC", "1");    /* this one time the old wizard, not this menu */
 #ifdef _WIN32
@@ -1694,6 +1741,21 @@ static void ActSetup(int a)
         return;
     }
     if (a == kUp || a == kDown) { s_setup_row ^= 1; SND_MOVE(); return; }
+#ifdef GAME_DKC
+    if (a == kBack && s_other_rev) {     /* keep the build there is */
+        char rc[1300], line[1200] = "";
+        snprintf(rc, sizeof rc, "%srom.cfg", s_gamedir);
+        size_t rn = 0;
+        char *rt = (char *)SDL_LoadFile(rc, &rn);
+        if (rt) { snprintf(line, sizeof line, "%.*s", (int)strcspn(rt, "\r\n"), rt); SDL_free(rt); }
+        s_rom_arg[0] = 0;
+        if (line[0] && Exists(line)) RomPicked(line);
+        s_other_rev = false;
+        s_screen = kScrMenu;
+        SND_BACK();
+        return;
+    }
+#endif
     if (a == kBack) { s_quit = 1; return; }
     if (a != kOk) return;
     if (s_setup_row == 0) {
@@ -1757,6 +1819,9 @@ static void ModsInit(void)
     char gx[1300];
     snprintf(gx, sizeof gx, "%s%s", s_gamedir, g_game.exe);
     if (s_mp || !s_game_id[0] || !Exists(gx)) return;   /* the catalog arrives with the build */
+#ifdef GAME_DKC
+    snprintf(s_rom_sha, sizeof s_rom_sha, "%s", kRevs[BuiltRev()].sha256);
+#endif
     snprintf(s_mroot, sizeof s_mroot, "%smods" SEP "preloaded", s_gamedir);
     if (snes_mod_runtime_initialize_c(s_mroot, s_game_id, s_rom_sha)) s_mp = snes_mod_runtime_launcher_provider_c();
 #endif
@@ -2640,12 +2705,24 @@ static void DrawSetup(Uint64 frame)
     int st = SDL_GetAtomicInt(&s_prep_state);
     float bob = (frame / 10) % 2 ? 2.0f : 0.0f;
     if (st == 0) {
+#ifdef GAME_DKC
+        if (s_other_rev) {
+            TextS("ANOTHER GAME VERSION", 248, 296, 3, kGold);
+            char v[96];
+            snprintf(v, sizeof v, "BUILD THE GAME FOR VERSION %s TO PLAY IT.", kRevs[s_rom_rev].ver);
+            Text(v, 248, 340, 2, kSoft);
+            TextFit("YOUR GAME SAVE AND SETTINGS ARE KEPT.", 248, 364, 2, kSoft, 48);
+        } else {
+#endif
         TextS(s_update ? "NEW VERSION INSTALLED" : "FIRST-TIME SETUP", 248, 296, 3, kGold);
         Text(s_update ? "BUILD THE GAME ONCE MORE TO FINISH." : "THIS PORT IS BUILT FROM YOUR OWN CARTRIDGE.", 248, 340, 2, kSoft);
         char cy[96];
         if (s_update) snprintf(cy, sizeof cy, "YOUR SAVES AND SETTINGS ARE KEPT.");
         else snprintf(cy, sizeof cy, "CHOOSE YOUR %s (USA) ROM.", g_game.name);
         TextFit(cy, 248, 364, 2, kSoft, 48);
+#ifdef GAME_DKC
+        }
+#endif
         static const char *rows[2] = {"CHOOSE ROM FILE", "BUILD THE GAME"};
         for (int i = 0; i < 2; ++i) {
             float y = 412 + i * 44;
@@ -2668,7 +2745,11 @@ static void DrawSetup(Uint64 frame)
         }
         Text("NO GAME DATA COMES WITH THIS PACK.", 248, 556, 2, kDim);
         Text("BUILDING TAKES A FEW MINUTES, ONLY ONCE.", 248, 580, 2, kDim);
-        static const char *const k[][2] = {{"+", "CHOOSE"}, {"A", "OK"}, {"B", "QUIT"}};
+        const char *b_does = "QUIT";
+#ifdef GAME_DKC
+        if (s_other_rev) b_does = "BACK";
+#endif
+        const char *const k[][2] = {{"+", "CHOOSE"}, {"A", "OK"}, {"B", b_does}};
         HintBar(k, 3);
         return;
     }
@@ -2706,7 +2787,11 @@ static void DrawSetup(Uint64 frame)
     if (st == 2) {
         TextS("READY TO PLAY!", 248, 296, 3, kGreen);
         Text("THE GAME WAS BUILT FROM YOUR ROM.", 248, 352, 2, kSoft);
-        Text(s_update ? "THE UPDATE IS DONE." : "YOU WILL NOT SEE THIS SCREEN AGAIN.", 248, 376, 2, kSoft);
+        const char *last = s_update ? "THE UPDATE IS DONE." : "YOU WILL NOT SEE THIS SCREEN AGAIN.";
+#ifdef GAME_DKC
+        if (s_other_rev) last = "CHANGE VERSION ANY TIME IN OPTIONS > SYSTEM.";
+#endif
+        Text(last, 248, 376, 2, kSoft);
         if ((frame / 30) % 2 == 0) TextS("PRESS A", 248, 440, 3, kWhite);
         static const char *const k[][2] = {{"A", "CONTINUE"}};
         HintBar(k, 1);
@@ -2846,6 +2931,18 @@ static bool ResolveLayout(void)
 
 static void AfterSetup(void)
 {
+#ifdef GAME_DKC
+    /* The game reads rom.cfg beside itself, which may still name the ROM of the
+     * previous build. */
+    if (!s_test && s_rom_ok && s_rom[0]) {
+        char cfg[1300], line[1300];
+        snprintf(cfg, sizeof cfg, "%srom.cfg", s_gamedir);
+        snprintf(line, sizeof line, "%s\r\n", s_rom);
+        SDL_SaveFile(cfg, line, strlen(line));
+    }
+    s_mp = NULL;          /* mods are matched against the new build's ROM */
+    s_paused = 0;         /* a paused moment belongs to the old build */
+#endif
     LoadAllSettings();
     ModsInit();          /* the catalog comes with the build */
     BuildSections();
@@ -2908,6 +3005,12 @@ int main(int argc, char **argv)
         if (line[0] && Exists(line)) RomPicked(line);
     }
     if (s_rom_arg[0] && Exists(s_rom_arg)) RomPicked(s_rom_arg);   /* RecompLauncher's ROM */
+#ifdef GAME_DKC
+    if (s_setup_exe[0] && NeedsOtherBuild()) {
+        s_other_rev = !need_setup;
+        need_setup = true;
+    }
+#endif
     if (need_setup && s_rom_ok) s_setup_row = 1;
     char xp[1300];
     snprintf(xp, sizeof xp, "%sextras.ini", s_gamedir);
@@ -3094,6 +3197,24 @@ int main(int argc, char **argv)
             char before[1200];
             snprintf(before, sizeof before, "%s", s_rom);
             RomPicked(picked);
+#ifdef GAME_DKC
+            if (NeedsOtherBuild()) {
+                if (s_setup_exe[0]) {          /* rom.cfg changes once it is built */
+                    s_other_rev = true;
+                    s_rom_arg[0] = 0;
+                    s_setup_row = 1;
+                    s_screen = kScrSetup;
+                    SDL_SetAtomicInt(&s_prep_state, 0);
+                    SND_OK();
+                } else {
+                    char m[200];
+                    snprintf(m, sizeof m, "BUILT FOR %s: BUILD AGAIN FOR %s.", kRevs[BuiltRev()].ver, kRevs[s_rom_rev].ver);
+                    RomPicked(before);
+                    Toast(m);
+                    SND_BACK();
+                }
+            } else
+#endif
             if (s_rom_ok) {
                 char cfg[1300], line[1300];
                 snprintf(cfg, sizeof cfg, "%srom.cfg", s_gamedir);

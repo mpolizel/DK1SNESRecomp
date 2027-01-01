@@ -41,6 +41,18 @@
 #include "snes/interp_bridge.h"
 #include "snes/snes.h"
 #include "dkc_achievements.h"
+#include "dkc_revisions.h"
+
+/* Save state names carry the revision (src/dkc_revisions.h). The setup program
+ * has no generated code and never makes a state. */
+#ifdef SNESRECOMP_SETUP_HOST
+#define DKC_SAVE_PREFIX "save"
+#else
+#include "dkc_built_revision.h"
+#define DKC_PREFIX_OF(i, ver, prefix, label, crc, sha1, sha256) prefix,
+static const char *const kDkcSavePrefixes[] = { DKC_REVISIONS(DKC_PREFIX_OF) };
+#define DKC_SAVE_PREFIX kDkcSavePrefixes[DKC_BUILT_REVISION]
+#endif
 
 /* Save states carry the CPU's place too, not only memory.
  *
@@ -114,15 +126,19 @@ static void GameHardwareReset(void)
     g_snes->beamMasterLast = g_cpu.master_cycles;
 }
 
-const RtlGameInfo kGameInfo = {
+RtlGameInfo kGameInfo = {
     .title = "donkeykongcountry",
     .initialize = NULL,
     .run_frame = &GameRunOneFrame,
     .draw_ppu_frame = &GameDrawPpuFrame,
-    .save_name_prefix = "save",
     .session_reset = &GameSessionReset,
     .hardware_reset = &GameHardwareReset,
     .state_save_extra = &GameStateSaveExtra,
     .state_load_extra = &GameStateLoadExtra,
     .on_state_loaded = &GameStateLoaded,
 };
+
+void GameSelectSaveNames(void)
+{
+    kGameInfo.save_name_prefix = DKC_SAVE_PREFIX;
+}
